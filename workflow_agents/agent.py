@@ -30,11 +30,21 @@ RETRY_OPTIONS = types.HttpRetryOptions(initial_delay=1, attempts=6)
 def append_to_state(
     tool_context: ToolContext, field: str, response: str
 ) -> dict[str, str]:
-
-    existing_state = tool_context.state.get(field, [])
-    tool_context.state[field] = existing_state + [response]
-    logging.info(f"[Added to {field}] {response}")
+    existing = tool_context.state.get(field, [])
+    if not isinstance(existing, list):
+        existing = [existing] if existing else []
+    tool_context.state[field] = existing + [response]
+    preview = response[:100] + "..." if len(response) > 100 else response
+    logging.info(f"[Added to {field}] {preview}")
     return {"status": "success"}
+
+def _sanitize_filename(name: str) -> str:
+    """ลบอักขระที่ไม่ปลอดภัยออกจากชื่อไฟล์"""
+    invalid = '<>:"/\\|?*'
+    for c in invalid:
+        name = name.replace(c, "_")
+    return name.strip() or "verdict"
+
 
 def write_file(
     tool_context: ToolContext,
@@ -42,13 +52,17 @@ def write_file(
     filename: str,
     content: str
 ) -> dict[str, str]:
-
+    filename = _sanitize_filename(filename)
     target_path = os.path.join(directory, filename)
-    os.makedirs(os.path.dirname(target_path), exist_ok=True)
-    with open(target_path, "w", encoding="utf-8") as f:
-        f.write(content)
-    logging.info(f"[File Written] {target_path}")
-    return {"status": "success"}
+    try:
+        os.makedirs(os.path.dirname(target_path), exist_ok=True)
+        with open(target_path, "w", encoding="utf-8") as f:
+            f.write(content)
+        logging.info(f"[File Written] {target_path}")
+        return {"status": "success"}
+    except OSError as e:
+        logging.error(f"[File Write Failed] {target_path}: {e}")
+        return {"status": "error", "message": str(e)}
 
 wiki_tool = LangchainTool(tool=WikipediaQueryRun(api_wrapper=WikipediaAPIWrapper()))
 
@@ -171,10 +185,10 @@ verdict_writer = Agent(
     You are the 'Court Reporter'. Write a comprehensive, highly objective, and neutral historical report about the TOPIC.
     - Compare and contrast the positive and negative aspects.
     - Conclude with a balanced summary of their historical impact.
-    
+
     Use the 'write_file' tool to save the report:
     - directory: 'historical_verdicts'
-    - filename: '{TOPIC}_verdict.txt' (replace spaces with underscores)
+    - filename: Use the topic as the base (if TOPIC is a list, use the last item). Replace spaces with underscores, e.g. 'Genghis_Khan_verdict.txt'. Must end with '_verdict.txt'.
     - content: The full report you just generated.
     """,
     generate_content_config=types.GenerateContentConfig(temperature=0.2),

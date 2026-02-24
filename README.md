@@ -36,4 +36,4 @@ The application follows a 4-step flow using Sequential, Parallel, and Loop proce
 
 **Output**
 
-The final verdicts are written as `.txt` files into `historical_verdicts/` by the `verdict_writer` agent.
+The final verdicts are written as `.txt` files into `historical_verdicts/` by the `verdict_writer` agent. Filenames are derived from the topic (e.g. `Genghis_Khan_verdict.txt`) and sanitized for safe filesystem use.
